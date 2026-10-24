@@ -54,7 +54,7 @@ class PluginSettings:
         gh_link_text = self._plugin_base.lm.get("actions.info.link.text")
         gh_label = Gtk.Label(
             use_markup=True,
-            label=f'{gh_link_label} <a href="https://github.com/ImDevinC/StreamControllerDiscordPlugin">{gh_link_text}</a>',
+            label=f'{gh_link_label} <a href="https://github.com/GrantAbell/StreamController-DiscordPlugin">{gh_link_text}</a>',
         )
 
         self._load_settings()

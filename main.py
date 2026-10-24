@@ -23,6 +23,8 @@ from .actions.TogglePTT import TogglePTT
 from .actions.UserVolume import UserVolume
 
 # Import event IDs
+import globals as gl
+
 from .discordrpc.commands import (
     AUTHENTICATE,
     VOICE_CHANNEL_SELECT,
@@ -40,6 +42,10 @@ from .discordrpc.commands import (
 # launch_backend() is asynchronous; wait up to 30s for the process to register.
 _BACKEND_WAIT_INTERVAL_MS = 250
 _BACKEND_WAIT_MAX_ATTEMPTS = 120
+
+# Action ids inherited from the upstream plugin. Pages saved with these can't be
+# matched to this plugin's folder, so daemon-only startup never loads it.
+_LEGACY_PLUGIN_ID = "com_imdevinc_StreamControllerDiscordPlugin"
 
 
 class PluginTemplate(PluginBase):
@@ -61,6 +67,7 @@ class PluginTemplate(PluginBase):
         )
         self._add_icons()
         self._register_actions()
+        self._migrate_legacy_action_ids()
         self._create_event_holders()
         backend_path = os.path.join(self.PATH, "backend.py")
         self.launch_backend(
@@ -84,7 +91,7 @@ class PluginTemplate(PluginBase):
 
         self.register(
             plugin_name="Discord",
-            github_repo="https://github.com/imdevinc/StreamControllerDiscordPlugin",
+            github_repo="https://github.com/GrantAbell/StreamController-DiscordPlugin",
             plugin_version=app_manifest.get("plugin_version"),
             app_version=app_manifest.get("app_version"),
         )
@@ -170,11 +177,46 @@ class PluginTemplate(PluginBase):
         self.add_icon("voice-inactive", self.get_asset_path("voice-inactive.png"))
         self.add_icon("voice-active", self.get_asset_path("voice-active.png"))
 
+    def _migrate_legacy_action_ids(self):
+        old_prefix = f'"{_LEGACY_PLUGIN_ID}::'
+        new_prefix = f'"{self.get_plugin_id()}::'
+        if old_prefix == new_prefix:
+            return
+
+        paths = gl.page_manager.get_pages(add_custom_pages=False)
+        sticky_dir = os.path.join(gl.DATA_PATH, "sticky")
+        if os.path.isdir(sticky_dir):
+            paths += [os.path.join(sticky_dir, f) for f in os.listdir(sticky_dir) if f.endswith(".json")]
+
+        migrated = []
+        for path in paths:
+            try:
+                with open(path, "r", encoding="UTF-8") as f:
+                    content = f.read()
+                if old_prefix not in content:
+                    continue
+                tmp_path = f"{path}.tmp"
+                with open(tmp_path, "w", encoding="UTF-8") as f:
+                    f.write(content.replace(old_prefix, new_prefix))
+                os.replace(tmp_path, path)
+                migrated.append(path)
+                log.info(f"Discord: migrated legacy action ids in {path}")
+            except Exception as ex:
+                log.error(f"Discord: failed to migrate action ids in {path}: {ex}")
+
+        if migrated and gl.deck_manager is not None:
+            # Pages already loaded show these actions as missing, reload them
+            def reload():
+                for path in migrated:
+                    gl.page_manager.update_dict_of_pages_with_path(path)
+                    gl.page_manager.reload_pages_with_path(path)
+            GLib.idle_add(reload)
+
     def _register_actions(self):
         change_text = ActionHolder(
             plugin_base=self,
             action_base=ChangeTextChannel,
-            action_id="com_imdevinc_StreamControllerDiscordPlugin::ChangeTextChannel",
+            action_id=f"{self.get_plugin_id()}::ChangeTextChannel",
             action_name="Change Text Channel",
             action_support={
                 Input.Key: ActionInputSupport.SUPPORTED,
@@ -187,7 +229,7 @@ class PluginTemplate(PluginBase):
         change_voice = ActionHolder(
             plugin_base=self,
             action_base=ChangeVoiceChannel,
-            action_id="com_imdevinc_StreamControllerDiscordPlugin::ChangeVoiceChannel",
+            action_id=f"{self.get_plugin_id()}::ChangeVoiceChannel",
             action_name="Change Voice Channel",
             action_support={
                 Input.Key: ActionInputSupport.SUPPORTED,
@@ -200,7 +242,7 @@ class PluginTemplate(PluginBase):
         deafen = ActionHolder(
             plugin_base=self,
             action_base=Deafen,
-            action_id="com_imdevinc_StreamControllerDiscordPlugin::Deafen",
+            action_id=f"{self.get_plugin_id()}::Deafen",
             action_name="Toggle Deafen",
             action_support={
                 Input.Key: ActionInputSupport.SUPPORTED,
@@ -213,7 +255,7 @@ class PluginTemplate(PluginBase):
         mute = ActionHolder(
             plugin_base=self,
             action_base=Mute,
-            action_id="com_imdevinc_StreamControllerDiscordPlugin::Mute",
+            action_id=f"{self.get_plugin_id()}::Mute",
             action_name="Toggle Mute",
             action_support={
                 Input.Key: ActionInputSupport.SUPPORTED,
@@ -226,7 +268,7 @@ class PluginTemplate(PluginBase):
         toggle_ptt = ActionHolder(
             plugin_base=self,
             action_base=TogglePTT,
-            action_id="com_imdevinc_StreamControllerDiscordPlugin::Push_To_Talk",
+            action_id=f"{self.get_plugin_id()}::Push_To_Talk",
             action_name="Toggle PTT",
             action_support={
                 Input.Key: ActionInputSupport.SUPPORTED,
@@ -239,7 +281,7 @@ class PluginTemplate(PluginBase):
         user_volume = ActionHolder(
             plugin_base=self,
             action_base=UserVolume,
-            action_id="com_imdevinc_StreamControllerDiscordPlugin::UserVolume",
+            action_id=f"{self.get_plugin_id()}::UserVolume",
             action_name="User Volume",
             action_support={
                 Input.Key: ActionInputSupport.SUPPORTED,
